@@ -1,0 +1,294 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AFRICA RUSH 3D</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  overflow: hidden;
+  background: #111;
+  font-family: Arial, sans-serif;
+}
+#hud {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 5;
+  color: white;
+  background: #102719dd;
+  padding: 12px;
+  border-radius: 12px;
+  line-height: 1.7;
+}
+#title { color: #ffd447; font-weight: bold; }
+.controls {
+  position: fixed;
+  bottom: 25px;
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  padding: 0 25px;
+  z-index: 5;
+}
+button {
+  border: 0;
+  border-radius: 14px;
+  padding: 17px 25px;
+  font-size: 22px;
+  font-weight: bold;
+  background: #ffd447;
+  color: #172619;
+}
+#message {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: #000b;
+  color: white;
+  text-align: center;
+  padding-top: 35vh;
+}
+#message button { font-size: 18px; }
+</style>
+</head>
+<body>
+
+<div id="hud">
+  <div id="title">AFRICA RUSH 3D</div>
+  SCORE: <span id="score">0</span><br>
+  SPEED: <span id="speed">1</span>
+</div>
+
+<div id="message">
+  <h1>GAME OVER</h1>
+  <p>Your score: <span id="finalScore">0</span></p>
+  <button onclick="location.reload()">PLAY AGAIN</button>
+</div>
+
+<div class="controls">
+  <button id="left">◀</button>
+  <button id="right">▶</button>
+</div>
+
+<script type="module">
+import * as THREE from
+'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87ceeb);
+scene.fog = new THREE.Fog(0x87ceeb, 30, 110);
+
+const camera = new THREE.PerspectiveCamera(
+  65, innerWidth / innerHeight, 0.1, 200
+);
+camera.position.set(0, 6, 11);
+camera.lookAt(0, 0, -5);
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x665533, 2));
+
+const sun = new THREE.DirectionalLight(0xffffff, 2);
+sun.position.set(-5, 10, 5);
+scene.add(sun);
+
+const grass = new THREE.Mesh(
+  new THREE.PlaneGeometry(200, 200),
+  new THREE.MeshStandardMaterial({color:0x75a843})
+);
+grass.rotation.x = -Math.PI / 2;
+grass.position.y = -0.08;
+scene.add(grass);
+
+const road = new THREE.Mesh(
+  new THREE.PlaneGeometry(10, 200),
+  new THREE.MeshStandardMaterial({color:0x333333})
+);
+road.rotation.x = -Math.PI / 2;
+road.position.y = 0;
+scene.add(road);
+
+// Road markings
+const markings = [];
+for(let z = -90; z < 20; z += 8) {
+  const mark = new THREE.Mesh(
+    new THREE.BoxGeometry(0.12, 0.03, 3),
+    new THREE.MeshStandardMaterial({color:0xffffff})
+  );
+  mark.position.set(0, 0.03, z);
+  scene.add(mark);
+  markings.push(mark);
+}
+
+// Trees
+const trees = [];
+function makeTree(x, z) {
+  const group = new THREE.Group();
+
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.15,0.2,1.5,8),
+    new THREE.MeshStandardMaterial({color:0x704323})
+  );
+  trunk.position.y = 0.75;
+  group.add(trunk);
+
+  const leaves = new THREE.Mesh(
+    new THREE.SphereGeometry(0.9,8,8),
+    new THREE.MeshStandardMaterial({color:0x276b28})
+  );
+  leaves.position.y = 1.8;
+  group.add(leaves);
+
+  group.position.set(x,0,z);
+  scene.add(group);
+  trees.push(group);
+}
+
+for(let z=-90; z<20; z+=10) {
+  makeTree(-8,z);
+  makeTree(8,z);
+}
+
+// Player car
+const car = new THREE.Group();
+
+const body = new THREE.Mesh(
+  new THREE.BoxGeometry(1.5,0.6,2.6),
+  new THREE.MeshStandardMaterial({color:0xe52b20})
+);
+body.position.y = 0.65;
+car.add(body);
+
+const cabin = new THREE.Mesh(
+  new THREE.BoxGeometry(1.1,0.65,1.2),
+  new THREE.MeshStandardMaterial({color:0x222f42})
+);
+cabin.position.set(0,1.2,-0.1);
+car.add(cabin);
+
+for(const x of [-0.82,0.82]) {
+  for(const z of [-0.8,0.8]) {
+    const wheel = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32,0.32,0.2,16),
+      new THREE.MeshStandardMaterial({color:0x111111})
+    );
+    wheel.rotation.z = Math.PI/2;
+    wheel.position.set(x,0.4,z);
+    car.add(wheel);
+  }
+}
+car.position.set(0,0,4);
+scene.add(car);
+
+// Obstacles
+const obstacles = [];
+function addObstacle() {
+  const lanes = [-3,0,3];
+  const obstacle = new THREE.Mesh(
+    new THREE.BoxGeometry(1.5,1.3,1.5),
+    new THREE.MeshStandardMaterial({color:0xffa500})
+  );
+  obstacle.position.set(
+    lanes[Math.floor(Math.random()*3)],
+    0.65,
+    -85
+  );
+  scene.add(obstacle);
+  obstacles.push(obstacle);
+}
+
+let lane = 1;
+const lanes = [-3,0,3];
+let score = 0;
+let speed = 0.45;
+let gameOver = false;
+let spawnTimer = 0;
+
+function moveLeft() {
+  if(lane > 0) lane--;
+}
+function moveRight() {
+  if(lane < 2) lane++;
+}
+
+document.getElementById('left').addEventListener('pointerdown',moveLeft);
+document.getElementById('right').addEventListener('pointerdown',moveRight);
+
+addEventListener('keydown', e => {
+  if(e.key === 'ArrowLeft' || e.key.toLowerCase() === 'a') moveLeft();
+  if(e.key === 'ArrowRight' || e.key.toLowerCase() === 'd') moveRight();
+});
+
+const scoreText = document.getElementById('score');
+const speedText = document.getElementById('speed');
+
+function endGame() {
+  gameOver = true;
+  document.getElementById('finalScore').textContent = score;
+  document.getElementById('message').style.display = 'block';
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+
+  if(!gameOver) {
+    car.position.x += (lanes[lane] - car.position.x) * 0.15;
+
+    spawnTimer++;
+    if(spawnTimer > 90) {
+      addObstacle();
+      spawnTimer = 0;
+    }
+
+    markings.forEach(mark => {
+      mark.position.z += speed;
+      if(mark.position.z > 15) mark.position.z = -90;
+    });
+
+    trees.forEach(tree => {
+      tree.position.z += speed;
+      if(tree.position.z > 15) tree.position.z = -90;
+    });
+
+    for(let i=obstacles.length-1; i>=0; i--) {
+      const o = obstacles[i];
+      o.position.z += speed;
+
+      if(Math.abs(o.position.z-car.position.z)<1.5 &&
+         Math.abs(o.position.x-car.position.x)<1.4) {
+        endGame();
+      }
+
+      if(o.position.z > 12) {
+        scene.remove(o);
+        obstacles.splice(i,1);
+        score += 10;
+        speed = Math.min(speed+0.015,1.3);
+      }
+    }
+
+    scoreText.textContent = score;
+    speedText.textContent = Math.round(speed*10);
+  }
+
+  renderer.render(scene,camera);
+}
+
+animate();
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
